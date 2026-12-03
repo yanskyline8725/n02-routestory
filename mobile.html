@@ -1,0 +1,1954 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RouteStory">
+<meta name="description" content="导入旅行照片，按拍摄时间和定位自动串成路线，可离线使用。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>RouteStory 移动版 · 互动旅游</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d1117; --card: #161b22; --field: #1c2330; --line: #2a3342;
+    --text: #e6edf3; --muted: #a0adbe; --accent: #f0a832; --blue: #4cc2ff;
+    --ok: #3fb950; --danger: #ff8a83;
+    --tabbar-h: 62px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h2 { font-size: 18px; }
+  h3 { font-size: 16px; color: var(--blue); }
+
+  .appbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    background: rgba(13, 17, 23, .92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  .appbar-title { font-size: 17px; font-weight: 700; white-space: nowrap; }
+  #save-status { color: var(--muted); font-size: 12.5px; text-align: right; }
+  #save-status[data-state="saved"] { color: var(--ok); }
+  #save-status[data-state="error"] { color: var(--danger); }
+
+  main { padding: 14px 12px calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .card:first-child { margin-top: 0; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .error { color: var(--danger); }
+  .ok { color: var(--ok); }
+
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); margin-top: 12px; }
+  label:first-child { margin-top: 0; }
+  .photo-merge-option { display: flex; align-items: center; gap: 8px; }
+  .photo-merge-option input { width: auto; margin: 0; }
+  input, textarea, button { font: inherit; color: var(--text); }
+  input, textarea {
+    width: 100%; min-width: 0; padding: 11px 12px; background: var(--field);
+    border: 1px solid var(--line); border-radius: 10px; font-size: 16px;
+  }
+  textarea { resize: vertical; }
+  button {
+    background: var(--field); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 14px; min-height: 44px; cursor: pointer; font-size: 15px;
+  }
+  button:active { opacity: .75; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a1205; font-weight: 700; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.delete { color: var(--danger); }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn-row button { flex: 1 1 auto; }
+
+  .import-photos-label {
+    display: grid; place-items: center; gap: 6px; text-align: center;
+    border: 1.5px dashed var(--accent); border-radius: 14px; padding: 26px 14px;
+    color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 0;
+    background: rgba(240, 168, 50, .06);
+  }
+  .import-photos-label small { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .import-photos-label input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  #import-result { margin-top: 12px; font-size: 14px; overflow-wrap: anywhere; }
+
+  details { margin-top: 12px; }
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--blue); font-size: 15px; }
+
+  .mapbox { padding: 10px; }
+  .mapbox svg { display: block; width: 100%; height: auto; }
+  .map-cap { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+
+  .tl-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 14px; margin-top: 10px; display: flex; gap: 12px; width: 100%;
+    text-align: left; align-items: flex-start; min-height: 0;
+  }
+  .tl-num {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent); color: #1a1205; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; justify-content: center; margin-top: 2px;
+  }
+  .tl-body { flex: 1 1 auto; min-width: 0; }
+  .tl-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+  .tl-times { color: var(--blue); font-size: 13.5px; font-weight: 600; margin-top: 2px; }
+  .tl-meta { color: var(--muted); font-size: 13px; margin-top: 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .tl-warn { color: var(--accent); font-size: 13px; margin-top: 4px; }
+  .tl-transit { color: var(--muted); font-size: 12.5px; margin: 8px 0 0 40px; overflow-wrap: anywhere; }
+
+  .station-card { padding: 0; overflow: hidden; }
+  .station-summary {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px;
+    padding: 10px 14px; background: none; border: 0; border-radius: 0; text-align: left;
+  }
+  .station-summary .tl-num { margin-top: 0; }
+  .station-summary .sum-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .station-summary .sum-meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .station-editor { padding: 0 14px 14px; border-top: 1px solid var(--line); }
+  .station-editor .fields { display: grid; gap: 0; }
+  .station-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .station-actions button { flex: 1 1 auto; }
+
+  .location-tools { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
+  .location-tools .loc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .location-tools .loc-row input { flex: 1 1 110px; }
+  .location-source { color: var(--muted); font-size: 13px; }
+  .pin-map { background: var(--field); border: 1px solid var(--line); border-radius: 10px; width: 100%; height: auto; touch-action: manipulation; }
+
+  #action-message { margin-top: 12px; overflow-wrap: anywhere; font-size: 14px; }
+  #empty-stations { color: var(--muted); font-size: 14px; margin-top: 12px; }
+
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: rgba(22, 27, 34, .96); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar button {
+    background: none; border: 0; border-radius: 0; min-height: var(--tabbar-h);
+    color: var(--muted); font-size: 13px; display: grid; place-items: center; gap: 1px;
+    padding: 6px 2px;
+  }
+  .tabbar button .tab-ico { font-size: 19px; line-height: 1.1; }
+  .tabbar button.active { color: var(--accent); font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-title">RouteStory 移动版</div>
+  <p id="save-status" role="status"></p>
+</header>
+
+<main>
+  <!-- ===== 导入 ===== -->
+  <section id="screen-import" class="screen active" aria-label="导入">
+    <div class="card">
+      <h2>从照片导入</h2>
+      <p class="hint">选旅行原图，自动按拍摄时间和定位串成站点。</p>
+      <label class="import-photos-label" for="import-photos">
+        <span>📷 选择照片（可多选）</span>
+        <small>传原图定位更准：微信转发的照片会丢定位和拍摄时间</small>
+        <input id="import-photos" type="file" accept="image/jpeg,.jpg,.jpeg,image/png,.png,image/heic,image/heif,.heic,.heif" multiple>
+      </label>
+      <label class="photo-merge-option"><input id="merge-photos" type="checkbox">合并导入（保留现有站，新站追加在后面）</label>
+      <p id="import-result" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="card">
+      <h2>路线信息</h2>
+      <label>路线标题<input id="title" type="text"></label>
+      <label>副标题<textarea id="subtitle" rows="2"></textarea></label>
+      <label>出发时间<input id="depart" type="time"></label>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>导入已有路线 JSON</summary>
+        <label>JSON 文件<input id="import-file" type="file" accept=".json,application/json"></label>
+        <label>粘贴 JSON<textarea id="import-json" rows="4" spellcheck="false"></textarea></label>
+        <div class="btn-row">
+          <button id="import-paste" type="button">导入粘贴内容</button>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ===== 路线 ===== -->
+  <section id="screen-route" class="screen" aria-label="路线">
+    <div class="card mapbox">
+      <svg id="route-map" viewBox="0 0 360 240" role="img" aria-label="路线示意图"></svg>
+      <p class="map-cap" id="map-caption"></p>
+    </div>
+    <p id="route-error" class="card error" hidden></p>
+    <div id="timeline"></div>
+    <p class="hint" style="margin-top:12px">点任意一站卡片可跳到「站点」编辑。</p>
+  </section>
+
+  <!-- ===== 站点 ===== -->
+  <section id="screen-stations" class="screen" aria-label="站点">
+    <div id="stations"></div>
+    <p id="empty-stations" hidden>还没有站点。先去「导入」选照片，或新增一站。</p>
+    <div class="btn-row">
+      <button id="add-station" type="button" class="primary">＋ 新增一站</button>
+    </div>
+  </section>
+
+  <!-- ===== 导出 ===== -->
+  <section id="screen-export" class="screen" aria-label="导出">
+    <div class="card">
+      <h2>导出</h2>
+      <p class="hint">路线页是单个 HTML 文件，发给谁都能打开看。</p>
+      <div class="btn-row">
+        <button id="generate-route" class="primary" type="button">生成路线页</button>
+        <button id="share-route" type="button" hidden>分享路线页</button>
+      </div>
+      <div class="btn-row">
+        <button id="export-json" type="button">导出 JSON</button>
+        <button id="copy-json" type="button">复制 JSON</button>
+      </div>
+      <label>导出的路线 JSON<textarea id="export-output" rows="6" readonly></textarea></label>
+      <p id="action-message" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="主导航">
+  <button type="button" data-tab="import" class="active"><span class="tab-ico">📥</span>导入</button>
+  <button type="button" data-tab="route"><span class="tab-ico">🗺️</span>路线</button>
+  <button type="button" data-tab="stations"><span class="tab-ico">📍</span>站点</button>
+  <button type="button" data-tab="export"><span class="tab-ico">📤</span>导出</button>
+</nav>
+
+<script id="default-route-data" type="application/json">
+{
+  "title": "东湖绿道 · 凌波门日出摄影路线",
+  "subtitle": "RouteStory 样张 v0.1 · 5 站 · 全程约半天（午间休整后夜景收尾）· 文案原创，照片为占位",
+  "depart": "05:40",
+  "stations": [
+    {
+      "id": "lingbomen",
+      "name": "凌波门（日出机位）",
+      "transitMin": 30,
+      "transitNote": "出发点→凌波门：骑行/打车约 30 分钟，建议提前 10 分钟占位",
+      "stayMin": 50,
+      "photo": "[照片占位] 凌波门栈道日出：湖面＋栈道剪影",
+      "spot": "机位：栈道中段向东，低角度贴近水面；蓝调时刻约日出前 30 分钟（冬季约 06:30 起），日出约 07:00（以当天预报为准）。冬季湖面常有薄雾，长焦 70mm+ 压缩栈道与太阳。",
+      "story": "凌波门是武汉人看日出的老地方。栈道伸进湖里，天没亮就有人架着三脚架等。太阳从湖对岸升起来的时候，整条栈道的人都会安静几秒——先拍，再感叹。",
+      "anchorTime": "07:00",
+      "anchorLabel": "日出"
+    },
+    {
+      "id": "huzhongdao",
+      "name": "东湖绿道 · 湖中道",
+      "transitMin": 20,
+      "transitNote": "骑行约 20 分钟，绿道平坦",
+      "stayMin": 40,
+      "photo": "[照片占位] 湖中道清晨：两侧水面＋骑行者剪影",
+      "spot": "机位：湖中道中段回望凌波门方向，顺光拍骑行者剪影；清晨光线柔和，适合 35–50mm 扫街式构图。注意避开晨练人群的运动轨迹。",
+      "story": "湖中道是东湖绿道最「湖」的一段，两边都是水。骑过去的时候风是凉的，湖面是平的——这段不用赶，慢慢骑，看到光斑落在水面上就停下来拍两张。",
+      "anchorTime": "",
+      "anchorLabel": ""
+    },
+    {
+      "id": "moshan",
+      "name": "磨山北门",
+      "transitMin": 15,
+      "transitNote": "骑行约 15 分钟",
+      "stayMin": 45,
+      "photo": "[照片占位] 磨山北门：楚文化建筑＋山林晨光",
+      "spot": "机位：北门牌坊正前方台阶下，广角收建筑与山体；上午侧光打在屋檐上质感最好。进山步道可拍林间光束（晴天 9 点前）。",
+      "story": "磨山是楚文化的地盘，北门一带建筑仿楚式，早上游客少，台阶上只有晨练的老人。拍完建筑可以进山走一小段，山里的空气和湖边完全是两个味道。",
+      "anchorTime": "",
+      "anchorLabel": ""
+    },
+    {
+      "id": "donghuzhiyan",
+      "name": "东湖之眼摩天轮",
+      "transitMin": 20,
+      "transitNote": "骑行或公交约 20 分钟",
+      "stayMin": 40,
+      "photo": "[照片占位] 东湖之眼：摩天轮全景＋湖面倒影",
+      "spot": "机位：摩天轮对岸草坪，低角度仰拍全景；上午顺光，轮体白色在蓝天里很干净。想拍倒影要等无风时段，湖面平静时效果最佳。",
+      "story": "东湖之眼是这一圈的地标，白天看是几何图形，晚上亮灯又是另一回事。上午人少，草坪上随便找角度——这一站适合把前面拍的照片翻出来看看，顺便吃点东西补给。",
+      "anchorTime": "",
+      "anchorLabel": ""
+    },
+    {
+      "id": "hanjie",
+      "name": "楚河汉街（夜景收尾）",
+      "transitMin": 300,
+      "transitNote": "午间自由活动＋地铁转场：建议先回住处休整，傍晚再出发",
+      "stayMin": 60,
+      "photo": "[照片占位] 楚河汉街夜景：楚河两岸灯火＋汉秀剧场",
+      "spot": "机位：楚河桥上向东拍两岸灯火，蓝调时刻（日落后约 20 分钟，冬季约 17:50）天色未全黑时层次最好；三脚架长曝光拍水面流光。",
+      "story": "汉街是武汉的「夜里见」：白天是商铺街，晚上灯一亮，楚河两岸全是倒影。把这一站放在最后，是给这一天留个亮堂的收尾——拍完夜景，吃碗热干面再走。",
+      "anchorTime": "17:50",
+      "anchorLabel": "蓝调时刻"
+    }
+  ]
+}
+</script>
+<script id="route-logic">
+const timePattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+function timeToMinutes(time) {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+function normalizeRoute(input) {
+  function record(value, field) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(field + ' 必须是对象。');
+    }
+  }
+
+  function requiredText(value, field) {
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new Error(field + ' 需填写非空文本。');
+    }
+    return value;
+  }
+
+  function optionalText(value, field) {
+    if (value === undefined) return '';
+    if (typeof value !== 'string') throw new Error(field + ' 必须是文本。');
+    return value;
+  }
+
+  record(input, 'route');
+  const title = requiredText(input.title, 'title');
+  const subtitle = optionalText(input.subtitle, 'subtitle');
+  const depart = requiredText(input.depart, 'depart');
+  if (!timePattern.test(depart)) throw new Error('depart 须使用 00:00 至 23:59 的 HH:MM 格式。');
+  if (!Array.isArray(input.stations) || !input.stations.length) {
+    throw new Error('stations 至少需要一站。');
+  }
+
+  const ids = new Set();
+  for (const [index, station] of input.stations.entries()) {
+    const field = 'stations[' + index + ']';
+    record(station, field);
+    if (station.id === undefined) continue;
+    const id = requiredText(station.id, field + '.id');
+    if (ids.has(id)) throw new Error(field + '.id 与已有站点重复。');
+    ids.add(id);
+  }
+
+  let total = timeToMinutes(depart);
+  function addMinutes(value, field) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new Error(field + ' 需填写非负安全整数。');
+    }
+    total += value;
+    if (!Number.isSafeInteger(total)) throw new Error(field + ' 使路线累计分钟超出安全整数范围。');
+    return value;
+  }
+
+  const stations = input.stations.map((station, index) => {
+    const field = 'stations[' + index + ']';
+    let id = station.id;
+    if (id === undefined) {
+      let number = index + 1;
+      while (ids.has('station-' + number)) number += 1;
+      id = 'station-' + number;
+      ids.add(id);
+    }
+    const name = requiredText(station.name, field + '.name');
+    const transitMin = addMinutes(station.transitMin, field + '.transitMin');
+    const transitNote = optionalText(station.transitNote, field + '.transitNote');
+    const stayMin = addMinutes(station.stayMin, field + '.stayMin');
+    const photo = optionalText(station.photo, field + '.photo');
+    const spot = optionalText(station.spot, field + '.spot');
+    const story = optionalText(station.story, field + '.story');
+    const anchorTime = optionalText(station.anchorTime, field + '.anchorTime');
+    const anchorLabel = optionalText(station.anchorLabel, field + '.anchorLabel');
+    if (anchorTime && !timePattern.test(anchorTime)) {
+      throw new Error(field + '.anchorTime 须使用 00:00 至 23:59 的 HH:MM 格式。');
+    }
+    // 降级形态（2026-12-02）：lat/lon 可空；有坐标才带 locationSource，无坐标即纯时间线站。
+    const hasLat = station.lat !== undefined && station.lat !== null;
+    const hasLon = station.lon !== undefined && station.lon !== null;
+    if (hasLat !== hasLon) throw new Error(field + '.lat 与 .lon 须同时提供。');
+    const location = {};
+    if (hasLat) {
+      if (typeof station.lat !== 'number' || !Number.isFinite(station.lat) ||
+          station.lat < -90 || station.lat > 90) {
+        throw new Error(field + '.lat 须为 -90 至 90 的数字。');
+      }
+      if (typeof station.lon !== 'number' || !Number.isFinite(station.lon) ||
+          station.lon < -180 || station.lon > 180) {
+        throw new Error(field + '.lon 须为 -180 至 180 的数字。');
+      }
+      const source = station.locationSource === undefined ? 'manual' : station.locationSource;
+      if (!['exif', 'manual', 'inherited'].includes(source)) {
+        throw new Error(field + '.locationSource 须为 exif、manual 或 inherited。');
+      }
+      location.lat = Math.round(station.lat * 1000) / 1000;
+      location.lon = Math.round(station.lon * 1000) / 1000;
+      location.locationSource = source;
+    } else if (station.locationSource !== undefined && station.locationSource !== 'none') {
+      throw new Error(field + '.locationSource 无坐标时须为 none 或省略。');
+    }
+    return { id, name, transitMin, transitNote, stayMin, photo, spot, story, anchorTime, anchorLabel, ...location };
+  });
+  return { title, subtitle, depart, stations };
+}
+
+function buildTimeline(depart, stations) {
+  let current = timeToMinutes(depart);
+  return stations.map(station => {
+    const arrivalMin = current + station.transitMin;
+    const departureMin = arrivalMin + station.stayMin;
+    current = departureMin;
+    return { station, arrivalMin, departureMin };
+  });
+}
+
+function formatTime(minutes) {
+  const withinDay = ((minutes % 1440) + 1440) % 1440;
+  const hours = String(Math.floor(withinDay / 60)).padStart(2, '0');
+  const remainder = String(withinDay % 60).padStart(2, '0');
+  return hours + ':' + remainder;
+}
+
+function anchorWarning(station, arrivalMin) {
+  if (!station.anchorTime || arrivalMin <= timeToMinutes(station.anchorTime)) return null;
+  return '⚠️ 已错过' + station.anchorLabel + '锚点 ' + station.anchorTime +
+    '（当前到达 ' + formatTime(arrivalMin) + '）';
+}
+
+function buildTransition(next) {
+  if (!next) return null;
+  const note = next.transitNote.trim() ? '：' + next.transitNote : '';
+  return '↓ 前往' + next.name + note + '（' + next.transitMin + ' 分钟）';
+}
+
+// ===== 降级形态纯逻辑（2026-12-02）：EXIF 解析 / 聚类串站 / 坐标投影 / 地名表 =====
+// 规则与 public/route_pipeline.py 对齐：停留点聚类 ≤200m 且间隔 ≤30 分钟；坐标保留 3 位小数。
+
+function haversineM(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+  const dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// 最小 JPEG EXIF 解析（零依赖）：只取 DateTimeOriginal 与 GPS 经纬度，失败一律返回空字段不抛错。
+function parseJpegExif(buffer) {
+  const empty = { datetime: null, lat: null, lon: null };
+  try {
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return empty;
+    let offset = 2;
+    let tiffStart = -1;
+    while (offset + 4 <= bytes.length) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      if (marker === 0xda || marker === 0xd9) break;
+      const size = view.getUint16(offset + 2);
+      if (size < 2) break;
+      if (marker === 0xe1 && offset + 10 <= bytes.length &&
+          bytes[offset + 4] === 0x45 && bytes[offset + 5] === 0x78 &&
+          bytes[offset + 6] === 0x69 && bytes[offset + 7] === 0x66 &&
+          bytes[offset + 8] === 0 && bytes[offset + 9] === 0) {
+        tiffStart = offset + 10;
+        break;
+      }
+      offset += 2 + size;
+    }
+    return tiffStart < 0 ? empty : parseTiffExif(bytes, view, tiffStart);
+  } catch {
+    return empty;
+  }
+}
+
+function parseTiffExif(bytes, view, tiffStart) {
+  const empty = { datetime: null, lat: null, lon: null };
+  try {
+    const little = bytes[tiffStart] === 0x49 && bytes[tiffStart + 1] === 0x49;
+    const u16 = at => view.getUint16(at, little);
+    const u32 = at => view.getUint32(at, little);
+    if (u16(tiffStart + 2) !== 42) return empty;
+    const typeSizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+
+    function readIfd(ifdOffset) {
+      const entries = {};
+      const at = tiffStart + ifdOffset;
+      const count = u16(at);
+      for (let i = 0; i < count; i += 1) {
+        const entry = at + 2 + i * 12;
+        const tag = u16(entry), type = u16(entry + 2), num = u32(entry + 4);
+        const size = (typeSizes[type] || 1) * num;
+        const valueAt = size <= 4 ? entry + 8 : tiffStart + u32(entry + 8);
+        entries[tag] = { type, num, valueAt };
+      }
+      return entries;
+    }
+
+    function readAscii(entry) {
+      let text = '';
+      for (let i = 0; i < entry.num; i += 1) {
+        const code = bytes[entry.valueAt + i];
+        if (code === 0) break;
+        if (code === undefined) return '';
+        text += String.fromCharCode(code);
+      }
+      return text;
+    }
+
+    function readRationals(entry) {
+      const values = [];
+      for (let i = 0; i < entry.num; i += 1) {
+        const num = u32(entry.valueAt + i * 8), den = u32(entry.valueAt + i * 8 + 4);
+        values.push(den === 0 ? 0 : num / den);
+      }
+      return values;
+    }
+
+    const ifd0 = readIfd(u32(tiffStart + 4));
+    let datetime = null;
+    if (ifd0[0x8769]) {
+      const exifIfd = readIfd(u32(ifd0[0x8769].valueAt));
+      if (exifIfd[0x9003]) {
+        const raw = readAscii(exifIfd[0x9003]).trim();
+        const match = raw.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
+        if (match) datetime = match[1] + '-' + match[2] + '-' + match[3] + 'T' + match[4] + ':' + match[5] + ':' + match[6];
+      }
+    }
+    let lat = null, lon = null;
+    if (ifd0[0x8825]) {
+      const gpsIfd = readIfd(u32(ifd0[0x8825].valueAt));
+      if (gpsIfd[2] && gpsIfd[4]) {
+        const dms = entry => {
+          const [d, m, s] = readRationals(entry);
+          return d + m / 60 + s / 3600;
+        };
+        lat = dms(gpsIfd[2]);
+        lon = dms(gpsIfd[4]);
+        if (gpsIfd[1] && readAscii(gpsIfd[1]) === 'S') lat = -lat;
+        if (gpsIfd[3] && readAscii(gpsIfd[3]) === 'W') lon = -lon;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) { lat = null; lon = null; }
+      }
+    }
+    return { datetime, lat, lon };
+  } catch {
+    return empty;
+  }
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const HEIC_BRANDS = ['heic', 'heix', 'hevc', 'mif1', 'mif2', 'msf1'];
+
+function fourCC(view, at) {
+  return String.fromCharCode(view.getUint8(at), view.getUint8(at + 1),
+    view.getUint8(at + 2), view.getUint8(at + 3));
+}
+
+function hasTiffHeader(view, at) {
+  if (at + 8 > view.byteLength) return false;
+  const header = view.getUint32(at);
+  return header === 0x49492a00 || header === 0x4d4d002a;
+}
+
+function parsePngExif(buffer) {
+  const empty = { datetime: null, lat: null, lon: null };
+  try {
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    if (!PNG_SIGNATURE.every((byte, i) => bytes[i] === byte)) return empty;
+    for (let at = PNG_SIGNATURE.length; at + 12 <= bytes.length;) {
+      const type = fourCC(view, at + 4);
+      const start = at + 8;
+      const end = start + view.getUint32(at);
+      if (end + 4 > bytes.length || type === 'IEND') break;
+      if (type === 'eXIf') {
+        const chunk = new DataView(buffer, start, end - start);
+        return hasTiffHeader(chunk, 0)
+          ? parseTiffExif(new Uint8Array(buffer, start, chunk.byteLength), chunk, 0) : empty;
+      }
+      at = end + 4;
+    }
+  } catch {
+    return empty;
+  }
+  return empty;
+}
+
+function* bmffBoxes(view, start, end) {
+  for (let at = start; at < end;) {
+    if (end - at < 8) throw new RangeError('Incomplete box header');
+    const type = fourCC(view, at + 4);
+    let size = view.getUint32(at);
+    let header = 8;
+    if (size === 1) {
+      header = 16;
+      if (end - at < header) throw new RangeError('Incomplete large box header');
+      size = Number(view.getBigUint64(at + 8));
+    } else if (size === 0) {
+      size = view.byteLength - at;
+    }
+    if (size < header || size > end - at) throw new RangeError('Invalid box size');
+    yield { type, start: at + header, end: at + size };
+    at += size;
+  }
+}
+
+function hasHeicBrand(view, { start, end }) {
+  if (end - start < 8) return false;
+  if (HEIC_BRANDS.includes(fourCC(view, start))) return true;
+  for (let at = start + 8; at + 4 <= end; at += 4) {
+    if (HEIC_BRANDS.includes(fourCC(view, at))) return true;
+  }
+  return false;
+}
+
+function findHeicExifId(view, { start, end }) {
+  if (end - start < 6) return null;
+  const countSize = view.getUint8(start) === 0 ? 2 : 4;
+  const entriesStart = start + 4 + countSize;
+  if (entriesStart > end) return null;
+  let count = countSize === 2 ? view.getUint16(start + 4) : view.getUint32(start + 4);
+  for (const entry of bmffBoxes(view, entriesStart, end)) {
+    if (count-- === 0) break;
+    if (entry.type === 'infe' && entry.end - entry.start >= 12 &&
+        view.getUint8(entry.start) >= 2 && fourCC(view, entry.start + 8) === 'Exif') {
+      return view.getUint16(entry.start + 4);
+    }
+  }
+  return null;
+}
+
+function findHeicExifExtent(view, { start, end }, exifId) {
+  let at = start;
+  function read(size) {
+    if (size > 8 || at + size > end) throw new RangeError('Invalid item location field');
+    let value = 0;
+    for (let i = 0; i < size; i += 1) value = value * 256 + view.getUint8(at++);
+    if (!Number.isSafeInteger(value)) throw new RangeError('Item location exceeds safe integer range');
+    return value;
+  }
+
+  const version = read(1);
+  if (version > 2) return null;
+  read(3); // FullBox flags
+  const offsetAndLength = read(1);
+  const baseAndIndex = read(1);
+  const offsetSize = offsetAndLength >> 4;
+  const lengthSize = offsetAndLength & 15;
+  const baseSize = baseAndIndex >> 4;
+  const indexSize = version === 0 ? 0 : baseAndIndex & 15;
+  const idSize = version < 2 ? 2 : 4;
+  const count = read(idSize);
+  const extentSize = indexSize + offsetSize + lengthSize;
+  for (let i = 0; i < count; i += 1) {
+    const id = read(idSize);
+    const method = version === 0 ? 0 : read(2) & 15;
+    const reference = read(2);
+    const base = read(baseSize);
+    const extentCount = read(2);
+    const extentsEnd = at + extentCount * extentSize;
+    if (extentsEnd > end) return null;
+    if (id === exifId) {
+      if (method !== 0 || reference !== 0 || extentCount === 0) return null;
+      read(indexSize);
+      const itemStart = base + read(offsetSize);
+      const length = read(lengthSize);
+      if (length < 4 || itemStart > view.byteLength - length) return null;
+      return { start: itemStart, length };
+    }
+    at = extentsEnd;
+  }
+  return null;
+}
+
+function parseHeicExif(buffer) {
+  const empty = { datetime: null, lat: null, lon: null };
+  try {
+    const view = new DataView(buffer);
+    let heic = false;
+    let meta;
+    for (const box of bmffBoxes(view, 0, view.byteLength)) {
+      if (box.type === 'ftyp') heic = hasHeicBrand(view, box);
+      if (box.type === 'meta') meta = box;
+    }
+    if (!heic || !meta || meta.end - meta.start < 4) return empty;
+    let iinf, iloc;
+    for (const box of bmffBoxes(view, meta.start + 4, meta.end)) {
+      if (box.type === 'iinf') iinf = box;
+      if (box.type === 'iloc') iloc = box;
+    }
+    if (!iinf || !iloc) return empty;
+    const id = findHeicExifId(view, iinf);
+    if (id === null) return empty;
+    const extent = findHeicExifExtent(view, iloc, id);
+    if (!extent) return empty;
+    const item = new DataView(buffer, extent.start, extent.length);
+    const tiffStart = hasTiffHeader(item, 4) ? 4 : 4 + item.getUint32(0);
+    return hasTiffHeader(item, tiffStart)
+      ? parseTiffExif(new Uint8Array(buffer, extent.start, extent.length), item, tiffStart) : empty;
+  } catch {
+    return empty;
+  }
+}
+
+function parsePhotoExif(buffer, name) {
+  const empty = { datetime: null, lat: null, lon: null };
+  try {
+    const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 8));
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) return parseJpegExif(buffer);
+    if (PNG_SIGNATURE.every((byte, i) => bytes[i] === byte)) return parsePngExif(buffer);
+    if (bytes.length === 8 && fourCC(new DataView(buffer), 4) === 'ftyp') return parseHeicExif(buffer);
+    const extension = /\.(png|heic|heif|jpe?g)$/i.exec(name);
+    if (!extension) return empty;
+    switch (extension[1].toLowerCase()) {
+      case 'png': return parsePngExif(buffer);
+      case 'heic':
+      case 'heif': return parseHeicExif(buffer);
+      default: return parseJpegExif(buffer);
+    }
+  } catch {
+    return empty;
+  }
+}
+
+function mergeStations(existing, incoming) {
+  const merged = [...existing];
+  const ids = new Set(existing.map(station => station.id));
+  for (const station of incoming) {
+    let id = station.id;
+    for (let suffix = 2; ids.has(id); suffix += 1) id = station.id + '-' + suffix;
+    ids.add(id);
+    merged.push(id === station.id ? station : { ...station, id });
+  }
+  return merged;
+}
+
+function exifCoverage(photos) {
+  return {
+    total: photos.length,
+    withGps: photos.filter(photo => photo.lat !== null && photo.lon !== null).length,
+    withTime: photos.filter(photo => photo.datetime).length,
+  };
+}
+
+// 照片 → 站点：带 GPS 的按 200m/30min 聚类成停留点；有时间没 GPS 的按时间插成独立站（无位置）；
+// 没时间没 GPS 的排在最后。transitMin/stayMin 由相邻照片时间差推导，无时间信息时为 0。
+function clusterPhotos(photos) {
+  const timed = photos.filter(photo => photo.datetime)
+    .sort((a, b) => (a.datetime < b.datetime ? -1 : a.datetime > b.datetime ? 1 : 0));
+  const untimed = photos.filter(photo => !photo.datetime);
+  const minutesOf = iso => {
+    const [date, time] = iso.split('T');
+    const days = Date.UTC(...date.split('-').map((v, i) => i === 1 ? Number(v) - 1 : Number(v))) / 86400000;
+    return days * 1440 + timeToMinutes(time.slice(0, 5));
+  };
+  const stops = [];
+  for (const photo of timed) {
+    const hasGps = photo.lat !== null && photo.lon !== null;
+    const current = stops[stops.length - 1];
+    if (hasGps && current && current.lat !== null) {
+      const gap = minutesOf(photo.datetime) - minutesOf(current.photos[current.photos.length - 1].datetime);
+      if (haversineM(current.lat, current.lon, photo.lat, photo.lon) <= 200 && gap <= 30) {
+        current.photos.push(photo);
+        current.lat = current.photos.reduce((sum, p) => sum + p.lat, 0) / current.photos.length;
+        current.lon = current.photos.reduce((sum, p) => sum + p.lon, 0) / current.photos.length;
+        continue;
+      }
+    }
+    stops.push({ lat: hasGps ? photo.lat : null, lon: hasGps ? photo.lon : null, photos: [photo] });
+  }
+  for (const photo of untimed) {
+    const hasGps = photo.lat !== null && photo.lon !== null;
+    stops.push({ lat: hasGps ? photo.lat : null, lon: hasGps ? photo.lon : null, photos: [photo] });
+  }
+  let previousEnd = null;
+  return stops.map((stop, index) => {
+    const first = stop.photos[0], last = stop.photos[stop.photos.length - 1];
+    const startMin = first.datetime ? minutesOf(first.datetime) : null;
+    const endMin = last.datetime ? minutesOf(last.datetime) : null;
+    const transitMin = previousEnd !== null && startMin !== null
+      ? Math.max(0, Math.round(startMin - previousEnd)) : 0;
+    const stayMin = startMin !== null && endMin !== null ? Math.max(0, Math.round(endMin - startMin)) : 0;
+    if (endMin !== null) previousEnd = endMin;
+    const clock = first.datetime ? first.datetime.slice(11, 16) : '时间未知';
+    const station = {
+      id: 'photo-stop-' + (index + 1),
+      name: (stop.lat !== null ? '停留点 ' : '无定位照片 ') + (index + 1) + '（' + clock + '）',
+      transitMin,
+      transitNote: index === 0 ? '按照片拍摄时间自动生成' : '',
+      stayMin,
+      photo: first.name + (stop.photos.length > 1 ? ' 等 ' + stop.photos.length + ' 张' : ''),
+      spot: '',
+      story: '',
+      anchorTime: '',
+      anchorLabel: '',
+    };
+    if (stop.lat !== null) {
+      station.lat = Math.round(stop.lat * 1000) / 1000;
+      station.lon = Math.round(stop.lon * 1000) / 1000;
+      station.locationSource = 'exif';
+    }
+    return station;
+  });
+}
+
+// 坐标 → SVG 投影（等距圆柱近似）：无带坐标站点时返回 null，调用方退回示意地图/纯时间线。
+function projectStations(stations, width, height, padding = 34) {
+  const located = stations
+    .map((station, index) => ({ station, index }))
+    .filter(({ station }) => typeof station.lat === 'number' && typeof station.lon === 'number');
+  if (!located.length) return null;
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const { station } of located) {
+    minLat = Math.min(minLat, station.lat); maxLat = Math.max(maxLat, station.lat);
+    minLon = Math.min(minLon, station.lon); maxLon = Math.max(maxLon, station.lon);
+  }
+  const spanLat = Math.max(maxLat - minLat, 0.002), spanLon = Math.max(maxLon - minLon, 0.002);
+  const midLat = (minLat + maxLat) / 2, midLon = (minLon + maxLon) / 2;
+  const scale = Math.min((width - padding * 2) / spanLon, (height - padding * 2) / spanLat);
+  const points = located.map(({ station, index }) => ({
+    station, index,
+    x: Math.round(width / 2 + (station.lon - midLon) * scale),
+    y: Math.round(height / 2 - (station.lat - midLat) * scale),
+  }));
+  return { points, unlocatedCount: stations.length - located.length };
+}
+
+// 内置地名表（大概坐标，3 位小数）：搜地名选点用，离线可用。
+const GAZETTEER = [
+  { name: '凌波门', lat: 30.537, lon: 114.362 },
+  { name: '东湖绿道湖中道', lat: 30.545, lon: 114.375 },
+  { name: '磨山北门', lat: 30.557, lon: 114.413 },
+  { name: '东湖之眼摩天轮', lat: 30.573, lon: 114.391 },
+  { name: '楚河汉街', lat: 30.560, lon: 114.348 },
+  { name: '黄鹤楼', lat: 30.544, lon: 114.307 },
+  { name: '武汉大学', lat: 30.538, lon: 114.361 },
+  { name: '长江大桥', lat: 30.547, lon: 114.286 },
+  { name: '江汉路', lat: 30.581, lon: 114.288 },
+  { name: '光谷广场', lat: 30.506, lon: 114.399 },
+  { name: '汉口江滩', lat: 30.594, lon: 114.306 },
+  { name: '湖北省博物馆', lat: 30.561, lon: 114.367 },
+  { name: 'Bradbourne（验证样本）', lat: 53.066, lon: -1.681 },
+  { name: 'Dartford（验证样本）', lat: 51.447, lon: 0.206 },
+];
+
+function searchPlaces(query) {
+  const text = String(query || '').trim();
+  if (!text) return [];
+  return GAZETTEER.filter(place => place.name.includes(text));
+}
+</script>
+<style id="route-style" media="not all">
+  :root{
+    --bg:#0d1117; --card:#161b22; --card2:#1c2330; --line:#2a3342;
+    --text:#e6edf3; --muted:#8b98a9; --accent:#f0a832; --accent2:#4cc2ff;
+    --ok:#3fb950; --danger:#f85149;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; line-height:1.55;}
+  .wrap{max-width:640px; margin:0 auto; padding:16px 14px 90px;}
+  header{padding:10px 2px 14px;}
+  h1{font-size:21px; font-weight:700;}
+  .sub{color:var(--muted); font-size:13px; margin-top:4px;}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin:12px 0;}
+  button{background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 14px; font-size:14px; cursor:pointer;}
+  button.primary{background:var(--accent); color:#1a1205; border-color:var(--accent); font-weight:600;}
+  button:active{opacity:.8;}
+  .mapbox{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; margin-bottom:16px;}
+  .mapbox .cap{font-size:12px; color:var(--muted); margin-top:6px;}
+  .timeline{position:relative; margin-left:10px; border-left:2px solid var(--line); padding-left:22px;}
+  .station{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; position:relative;}
+  .station::before{content:attr(data-n); position:absolute; left:-35px; top:14px; width:24px; height:24px; border-radius:50%;
+    background:var(--accent); color:#1a1205; font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center;}
+  .station h2{font-size:17px; margin-bottom:2px;}
+  .times{color:var(--accent2); font-size:13px; font-weight:600; margin-bottom:8px;}
+  .photo{border:1.5px dashed var(--line); border-radius:10px; min-height:110px; display:flex; align-items:center; justify-content:center;
+    color:var(--muted); font-size:13px; text-align:center; padding:10px; margin:8px 0; background:var(--card2);}
+  .story{font-size:14px; color:#c9d4e0; margin:8px 0;}
+  .meta{font-size:13px; color:var(--muted); margin-top:6px;}
+  .meta b{color:var(--text); font-weight:600;}
+  .transit{font-size:12.5px; color:var(--muted); margin:-6px 0 12px 2px;}
+  .editbar{display:none; gap:6px; margin-top:10px; flex-wrap:wrap;}
+  body.editing .editbar{display:flex;}
+  .editbar button{padding:6px 10px; font-size:13px;}
+  .editbar .del{color:var(--danger); border-color:var(--danger);}
+  .departbox{display:none; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:16px;}
+  body.editing .departbox{display:block;}
+  .departbox label{font-size:14px;}
+  .departbox input{background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:16px; margin-left:8px;}
+  .footer{color:var(--muted); font-size:12px; text-align:center; margin-top:20px;}
+  .saved{color:var(--ok); font-size:12.5px; margin-left:6px;}
+  :root { color-scheme: dark; }
+  .map-scroll { overflow-x: auto; }
+  .map-scroll svg { display: block; width: 100%; }
+  .first-transit { font-size: 12.5px; color: var(--muted); margin: 0 0 12px 12px; }
+  .anchor-warning { color: var(--accent); font-size: 13px; margin: 0 0 8px; }
+  .station-image { display: block; max-width: 100%; height: auto; border-radius: 10px; margin: 8px 0; }
+  .story, .spot, .sub, .station h2, .photo, .transit, .first-transit, .cap, h1 { overflow-wrap: anywhere; white-space: pre-wrap; }
+  .saved.save-error { color: #ff8a83; }
+  .toolbar { align-items: center; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+</style>
+<template id="route-template">
+  <main class="wrap">
+    <header>
+      <h1 id="route-title"></h1>
+      <p class="sub" id="route-subtitle"></p>
+    </header>
+
+    <div class="toolbar">
+      <button type="button" class="primary" id="forkBtn">Fork 我的副本</button>
+      <button type="button" id="resetBtn">恢复原路线</button>
+      <span class="saved" id="savedTip" role="status"></span>
+    </div>
+
+    <div class="departbox">
+      <label>出发时间<input type="time" id="departInput"></label>
+      <div class="meta">改出发时间后，全程各站到达时间自动顺延。</div>
+    </div>
+
+    <figure class="mapbox">
+      <div class="map-scroll">
+        <svg id="route-map" role="img" aria-label="路线示意图"></svg>
+      </div>
+      <figcaption class="cap" id="map-caption"></figcaption>
+    </figure>
+
+    <p class="first-transit" id="first-transit"></p>
+    <div class="timeline" id="timeline"></div>
+
+    <footer class="footer">实际出行请以当天天气与交通为准。</footer>
+  </main>
+</template>
+<script id="route-runtime" type="text/plain">
+const { pageId, route: originalRoute } = JSON.parse(document.getElementById('route-data').textContent);
+const stationsById = new Map(originalRoute.stations.map(station => [station.id, station]));
+const forkKey = 'routestory-n02-fork-v2:' + pageId;
+const forkButton = document.getElementById('forkBtn');
+const departInput = document.getElementById('departInput');
+const savedTip = document.getElementById('savedTip');
+const routeMap = document.getElementById('route-map');
+const timeline = document.getElementById('timeline');
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function initialState() {
+  return { depart: originalRoute.depart, stations: [...stationsById.keys()], forked: false };
+}
+
+function showStatus(message, isError = false) {
+  savedTip.textContent = message;
+  savedTip.classList.toggle('save-error', isError);
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(forkKey);
+    if (raw === null) return initialState();
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved.forked !== 'boolean' || !Array.isArray(saved.stations) ||
+        !saved.stations.length || new Set(saved.stations).size !== saved.stations.length ||
+        !saved.stations.every(id => stationsById.has(id))) {
+      throw new Error('Invalid fork');
+    }
+    normalizeRoute({
+      ...originalRoute,
+      depart: saved.depart,
+      stations: saved.stations.map(id => stationsById.get(id)),
+    });
+    showStatus('✓ 已载入本机副本');
+    return { depart: saved.depart, stations: saved.stations, forked: saved.forked };
+  } catch {
+    showStatus('无法读取本机副本，已载入原路线。', true);
+    return initialState();
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(forkKey, JSON.stringify(state));
+    showStatus('✓ 已保存到本机');
+  } catch {
+    showStatus('副本未保存到本机，当前页面仍可编辑。', true);
+  }
+}
+
+function svgElement(tag, attributes) {
+  const element = document.createElementNS(svgNamespace, tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  return element;
+}
+
+function renderMap(stations) {
+  // 降级形态（2026-12-02）：有带坐标站点时按坐标投影落点，无坐标站点只进时间线不落图；
+  // 全组无坐标时退回原有示意地图（现有形态承接）。
+  const projected = projectStations(stations, 360, 240);
+  if (projected) {
+    routeMap.setAttribute('viewBox', '0 0 360 240');
+    routeMap.style.minWidth = '';
+    routeMap.replaceChildren();
+    if (projected.points.length > 1) {
+      routeMap.append(svgElement('polyline', {
+        points: projected.points.map(({ x, y }) => x + ',' + y).join(' '),
+        fill: 'none', stroke: '#4cc2ff', 'stroke-width': 3,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      }));
+    }
+    for (const { station, index, x, y } of projected.points) {
+      const group = svgElement('g', { 'data-station-id': station.id });
+      const dot = svgElement('circle', { cx: x, cy: y, r: 12, fill: '#f0a832' });
+      const number = svgElement('text', {
+        x, y: y + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#1a1205',
+      });
+      number.textContent = index + 1;
+      const name = svgElement('text', {
+        x, y: y + 29, 'text-anchor': 'middle', 'font-size': 12, fill: '#a0adbe',
+      });
+      name.textContent = station.name;
+      group.append(dot, number, name);
+      routeMap.append(group);
+    }
+    const legend = projected.points.map(({ station, index }) => (index + 1) + '. ' + station.name).join('　');
+    document.getElementById('map-caption').textContent = '坐标示意图（非真实地图，位置为大概坐标）　' + legend +
+      (projected.unlocatedCount ? '　另有 ' + projected.unlocatedCount + ' 站无位置，仅见于时间线' : '');
+    return;
+  }
+  const width = Math.max(360, stations.length * 80);
+  const spacing = width / stations.length;
+  const points = stations.map((station, index) => {
+    const progress = index / Math.max(1, stations.length - 1);
+    const x = (index + 0.5) * spacing;
+    const y = stations.length === 1 ? 60 : Math.round(110 - 65 * progress - 14 * Math.sin(progress * 2 * Math.PI));
+    const characters = Array.from(station.name);
+    const lines = [];
+    for (let offset = 0; offset < characters.length; offset += 6) {
+      lines.push(characters.slice(offset, offset + 6).join(''));
+    }
+    return { station, x, y, lines };
+  });
+  const height = points.reduce((max, point) => Math.max(max, point.y + 22 + point.lines.length * 15), 120);
+  routeMap.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  routeMap.style.minWidth = stations.length > 5 ? width + 'px' : '';
+  routeMap.replaceChildren();
+
+  if (points.length > 1) {
+    const line = svgElement('polyline', {
+      points: points.map(({ x, y }) => x + ',' + y).join(' '),
+      fill: 'none', stroke: '#4cc2ff', 'stroke-width': 3,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    });
+    routeMap.append(line);
+  }
+
+  for (const [index, { station, x, y, lines }] of points.entries()) {
+    const group = svgElement('g', { 'data-station-id': station.id });
+    const dot = svgElement('circle', { cx: x, cy: y, r: 12, fill: '#f0a832' });
+    const number = svgElement('text', {
+      x, y: y + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: '#1a1205',
+    });
+    number.textContent = index + 1;
+    const name = svgElement('text', {
+      'text-anchor': 'middle', 'font-size': 12, fill: '#a0adbe',
+    });
+    lines.forEach((line, lineIndex) => {
+      const part = svgElement('tspan', { x, y: y + 29 + lineIndex * 15 });
+      part.textContent = line;
+      name.append(part);
+    });
+    group.append(dot, number, name);
+    routeMap.append(group);
+  }
+
+  const legend = stations.map((station, index) => (index + 1) + '. ' + station.name).join('　');
+  document.getElementById('map-caption').textContent = '路线示意图（非真实地图）　' + legend;
+}
+
+function element(tag, className, text = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function renderPhoto(station) {
+  const placeholder = element('div', 'photo', station.photo || '暂无照片');
+  let url;
+  try {
+    url = new URL(station.photo);
+  } catch {
+    return placeholder;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return placeholder;
+
+  const image = element('img', 'station-image');
+  image.alt = station.name + '照片';
+  image.addEventListener('error', () => image.replaceWith(placeholder), { once: true });
+  image.src = url.href;
+  return image;
+}
+
+function renderTimeline(rows) {
+  const first = rows[0].station;
+  const firstNote = first.transitNote.trim() ? '：' + first.transitNote : '';
+  document.getElementById('first-transit').textContent =
+    '出发 → ' + first.name + firstNote + '（' + first.transitMin + ' 分钟）';
+  timeline.replaceChildren();
+
+  for (const [index, { station, arrivalMin, departureMin }] of rows.entries()) {
+    const card = element('article', 'station');
+    card.dataset.n = index + 1;
+    card.dataset.stationId = station.id;
+    card.append(
+      element('h2', '', station.name),
+      element('div', 'times', '到达 ' + formatTime(arrivalMin) + ' · 停留 ' + station.stayMin +
+        ' 分钟 · 离开 ' + formatTime(departureMin)),
+    );
+
+    const warning = anchorWarning(station, arrivalMin);
+    if (warning) card.append(element('p', 'anchor-warning', warning));
+    card.append(renderPhoto(station));
+    if (station.story) card.append(element('p', 'story', station.story));
+    if (station.spot) {
+      const spot = element('div', 'meta spot');
+      spot.append(element('b', '', '机位与光线：'), station.spot);
+      card.append(spot);
+    }
+
+    const actions = element('div', 'editbar');
+    for (const [action, label, disabled] of [
+      ['up', '↑ 上移', index === 0],
+      ['down', '↓ 下移', index === rows.length - 1],
+      ['del', '删除此站', rows.length === 1],
+    ]) {
+      const button = element('button', action === 'del' ? 'del' : '', label);
+      button.type = 'button';
+      button.dataset.act = action;
+      button.dataset.i = index;
+      button.disabled = disabled;
+      button.addEventListener('click', () => {
+        if (button.disabled || !document.body.classList.contains('editing')) return;
+        if (action === 'del') {
+          state.stations.splice(index, 1);
+        } else {
+          const target = index + (action === 'up' ? -1 : 1);
+          [state.stations[index], state.stations[target]] = [state.stations[target], state.stations[index]];
+        }
+        saveState();
+        render();
+      });
+      actions.append(button);
+    }
+    card.append(actions);
+    timeline.append(card);
+
+    const next = rows[index + 1]?.station;
+    const transition = buildTransition(next);
+    if (transition) {
+      const row = element('div', 'transit', transition);
+      row.dataset.nextId = next.id;
+      timeline.append(row);
+    }
+  }
+}
+
+function render() {
+  const stations = state.stations.map(id => stationsById.get(id));
+  const rows = buildTimeline(state.depart, stations);
+  renderMap(stations);
+  renderTimeline(rows);
+  departInput.value = state.depart;
+}
+
+let state = loadState();
+document.title = originalRoute.title;
+document.getElementById('route-title').textContent = originalRoute.title;
+document.getElementById('route-subtitle').textContent = originalRoute.subtitle;
+
+function setEditing(editing) {
+  document.body.classList.toggle('editing', editing);
+  forkButton.textContent = editing ? '完成编辑' : 'Fork 我的副本';
+  forkButton.setAttribute('aria-pressed', String(editing));
+}
+
+forkButton.addEventListener('click', () => {
+  const editing = !document.body.classList.contains('editing');
+  setEditing(editing);
+  if (editing) {
+    state.forked = true;
+    saveState();
+  }
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  state = initialState();
+  setEditing(false);
+  try {
+    localStorage.removeItem(forkKey);
+    showStatus('已恢复原路线。');
+  } catch {
+    showStatus('当前已恢复原路线，本机副本未能清除。', true);
+  }
+  render();
+});
+
+departInput.addEventListener('change', () => {
+  const depart = departInput.value || originalRoute.depart;
+  try {
+    normalizeRoute({
+      ...originalRoute,
+      depart,
+      stations: state.stations.map(id => stationsById.get(id)),
+    });
+  } catch {
+    departInput.value = state.depart;
+    showStatus('此出发时间超出行程可计算的范围。', true);
+    return;
+  }
+  state.depart = depart;
+  saveState();
+  render();
+});
+
+setEditing(false);
+render();
+</script>
+<script id="mobile-runtime">
+// RouteStory 移动版运行时（2026-12-02）：只做移动 UI 胶水，全部业务逻辑复用 route-logic
+// （EXIF 解析/聚类/时间线/投影/地名表/校验均来自 editor.html 的 route-logic 块，构建时逐字注入）。
+const defaultRoute = JSON.parse(document.getElementById('default-route-data').textContent);
+const draftKey = 'routestory-n02-mobile-draft-v1';
+const routeFields = ['title', 'subtitle', 'depart'];
+const minuteFields = ['transitMin', 'stayMin'];
+const stationFields = [
+  { name: 'name', label: '站名', type: 'text' },
+  { name: 'transitMin', label: '交通分钟', type: 'text' },
+  { name: 'stayMin', label: '停留分钟', type: 'text' },
+  { name: 'transitNote', label: '交通说明', type: 'textarea' },
+  { name: 'photo', label: '照片地址或占位文字', type: 'textarea' },
+  { name: 'spot', label: '机位与光线', type: 'textarea' },
+  { name: 'story', label: '故事', type: 'textarea' },
+  { name: 'anchorTime', label: '锚点时间', type: 'time' },
+  { name: 'anchorLabel', label: '锚点名称', type: 'text' },
+];
+const saveStatus = document.getElementById('save-status');
+const actionMessage = document.getElementById('action-message');
+const importResult = document.getElementById('import-result');
+const stationList = document.getElementById('stations');
+let importVersion = 0;
+let expandedIndex = -1; // 站点页当前展开编辑的卡片
+let pinOpenIndex = -1;  // 站点页当前打开钉点地图的卡片
+
+function routeToDraft(route) {
+  return {
+    ...route,
+    stations: route.stations.map(station => ({
+      ...station,
+      transitMin: String(station.transitMin),
+      stayMin: String(station.stayMin),
+      lat: station.lat === undefined ? '' : String(station.lat),
+      lon: station.lon === undefined ? '' : String(station.lon),
+      locationSource: station.locationSource || 'none',
+    })),
+  };
+}
+
+function isDraft(value) {
+  if (!value || !routeFields.every(field => typeof value[field] === 'string') ||
+      !Array.isArray(value.stations)) return false;
+  const ids = new Set();
+  return value.stations.every(station => {
+    if (!station || typeof station.id !== 'string' || !station.id.trim() || ids.has(station.id) ||
+        !stationFields.every(field => typeof station[field.name] === 'string')) return false;
+    ids.add(station.id);
+    return true;
+  });
+}
+
+function showSaveStatus(message, state = '') {
+  saveStatus.textContent = message;
+  saveStatus.dataset.state = state;
+}
+
+function loadDraft() {
+  try {
+    const raw = localStorage.getItem(draftKey);
+    if (raw !== null) {
+      const stored = JSON.parse(raw);
+      if (!isDraft(stored)) throw new Error('Invalid draft');
+      showSaveStatus('✓ 已载入本机草稿', 'saved');
+      return stored;
+    }
+    showSaveStatus('内置草稿');
+  } catch {
+    showSaveStatus('无法读取本机草稿，已载入内置草稿。', 'error');
+  }
+  return routeToDraft(defaultRoute);
+}
+
+function saveDraft() {
+  try {
+    localStorage.setItem(draftKey, JSON.stringify(draft));
+    showSaveStatus('✓ 草稿已保存到本机', 'saved');
+    return true;
+  } catch {
+    showSaveStatus('草稿未保存到本机，仍可导出。', 'error');
+    return false;
+  }
+}
+
+function draftToRoute(d) {
+  return normalizeRoute({
+    ...d,
+    stations: d.stations.map(station => {
+      const data = { ...station };
+      for (const field of minuteFields) {
+        if (/^[0-9]+$/.test(data[field])) data[field] = Number(data[field]);
+      }
+      for (const field of ['lat', 'lon']) {
+        if (data[field] === '' || data[field] === undefined || data[field] === null) delete data[field];
+        else data[field] = Number(data[field]);
+      }
+      if (data.locationSource === undefined) delete data.locationSource;
+      return data;
+    }),
+  });
+}
+
+function importRouteJson(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('JSON 格式无效，请检查内容。');
+  }
+  return normalizeRoute(data);
+}
+
+function downloadFile(filename, content, mimeType) {
+  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  try {
+    document.body.append(link);
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function showActionMessage(message, isError = false) {
+  actionMessage.classList.toggle('error', isError);
+  actionMessage.textContent = message;
+}
+
+function showImportResult(message, isError = false) {
+  importResult.classList.toggle('error', isError);
+  importResult.textContent = message;
+}
+
+function generateRouteHtml(route, pageId) {
+  const data = JSON.stringify({ pageId, route }, null, 2).replace(/</g, '\\u003c');
+  const style = document.getElementById('route-style').textContent;
+  const template = document.getElementById('route-template').innerHTML;
+  const logic = document.getElementById('route-logic').textContent;
+  const runtime = document.getElementById('route-runtime').textContent;
+  const closeScript = '</' + 'script>';
+  return [
+    '<!doctype html>',
+    '<html lang="zh-CN">',
+    '<head>',
+    '<meta charset="UTF-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    '<title>RouteStory 路线</title>',
+    '<style>' + style + '</style>',
+    '</head>',
+    '<body>',
+    template.trim(),
+    '<script id="route-data" type="application/json">\n' + data + '\n' + closeScript,
+    '<script id="route-logic">' + logic + closeScript,
+    '<script id="route-runtime">' + runtime + closeScript,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+
+function routeFilename(title) {
+  const cleaned = title.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '-').replace(/^[.\s]+/, '');
+  const stem = Array.from(cleaned).slice(0, 60).join('').replace(/[.\s]+$/, '') || 'route';
+  const reserved = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
+  return (reserved.test(stem) ? '_' : '') + stem + '.html';
+}
+
+// ===== 位置工具（与编辑器同语义） =====
+const locationSourceLabels = { exif: '照片定位', manual: '手动填写', inherited: '继承相邻站', none: '无位置' };
+
+function stationCoords(station) {
+  const lat = Number(station.lat), lon = Number(station.lon);
+  return station.lat !== '' && station.lat !== undefined && station.lat !== null &&
+    station.lon !== '' && station.lon !== undefined && station.lon !== null &&
+    Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+}
+
+function setStationLocation(station, lat, lon, source) {
+  station.lat = lat === null ? '' : String(Math.round(lat * 1000) / 1000);
+  station.lon = lon === null ? '' : String(Math.round(lon * 1000) / 1000);
+  station.locationSource = source;
+  saveDraft();
+  renderStations();
+}
+
+function pinMapBounds() {
+  const points = draft.stations.map(stationCoords).filter(Boolean);
+  if (!points.length) return { minLat: 30.4, maxLat: 30.7, minLon: 114.2, maxLon: 114.5 };
+  let minLat = Math.min(...points.map(p => p.lat)), maxLat = Math.max(...points.map(p => p.lat));
+  let minLon = Math.min(...points.map(p => p.lon)), maxLon = Math.max(...points.map(p => p.lon));
+  if (maxLat - minLat < 0.02) { minLat -= 0.01; maxLat += 0.01; }
+  if (maxLon - minLon < 0.02) { minLon -= 0.01; maxLon += 0.01; }
+  return { minLat, maxLat, minLon, maxLon };
+}
+
+// ===== 标签页 =====
+function switchTab(name) {
+  for (const screen of document.querySelectorAll('.screen')) {
+    screen.classList.toggle('active', screen.id === 'screen-' + name);
+  }
+  for (const button of document.querySelectorAll('.tabbar button')) {
+    button.classList.toggle('active', button.dataset.tab === name);
+  }
+  if (name === 'route') renderRouteView();
+  if (name === 'stations') renderStations();
+  window.scrollTo(0, 0);
+}
+for (const button of document.querySelectorAll('.tabbar button')) {
+  button.addEventListener('click', () => switchTab(button.dataset.tab));
+}
+
+// ===== 路线页（地图 + 时间线，只读预览） =====
+function svgElement(tag, attributes) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  return element;
+}
+
+function renderRouteView() {
+  const map = document.getElementById('route-map');
+  const caption = document.getElementById('map-caption');
+  const errorBox = document.getElementById('route-error');
+  const timeline = document.getElementById('timeline');
+  map.replaceChildren();
+  timeline.replaceChildren();
+  errorBox.hidden = true;
+
+  let route;
+  try {
+    route = draftToRoute(draft);
+  } catch (error) {
+    errorBox.textContent = '路线信息还不完整：' + error.message + '（去「导入」补标题/出发时间，或在「站点」补齐每站分钟数）';
+    errorBox.hidden = false;
+    caption.textContent = '';
+    return;
+  }
+
+  const projected = projectStations(route.stations, 360, 240);
+  if (projected && projected.points.length) {
+    if (projected.points.length > 1) {
+      map.append(svgElement('polyline', {
+        points: projected.points.map(p => p.x + ',' + p.y).join(' '),
+        fill: 'none', stroke: '#4cc2ff', 'stroke-width': 2.5, 'stroke-dasharray': '6 4',
+      }));
+    }
+    for (const { station, index, x, y } of projected.points) {
+      const group = svgElement('g', { 'data-station-id': station.id });
+      group.append(svgElement('circle', { cx: x, cy: y, r: 11, fill: '#f0a832' }));
+      const number = svgElement('text', {
+        x, y: y + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#1a1205',
+      });
+      number.textContent = String(index + 1);
+      const label = svgElement('text', {
+        x, y: y + 24, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#e6edf3',
+      });
+      const chars = Array.from(station.name);
+      label.textContent = chars.length > 8 ? chars.slice(0, 8).join('') + '…' : station.name;
+      group.append(number, label);
+      map.append(group);
+    }
+    caption.textContent = projected.unlocatedCount
+      ? '地图只标了带定位的站，另有 ' + projected.unlocatedCount + ' 站无位置（在「站点」里补）。'
+      : '按经纬度投影的示意地图（非真实地图底图）。';
+  } else {
+    caption.textContent = '还没有带定位的站点，当前是纯时间线模式（在「站点」里补位置后这里会出地图）。';
+  }
+
+  const rows = buildTimeline(route.depart, route.stations);
+  rows.forEach((row, index) => {
+    const { station, arrivalMin, departureMin } = row;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'tl-card';
+    card.dataset.stationIndex = String(index);
+
+    const num = document.createElement('span');
+    num.className = 'tl-num';
+    num.textContent = String(index + 1);
+
+    const body = document.createElement('span');
+    body.className = 'tl-body';
+    const name = document.createElement('span');
+    name.className = 'tl-name';
+    name.textContent = station.name;
+    const times = document.createElement('span');
+    times.className = 'tl-times';
+    times.textContent = formatTime(arrivalMin) + ' 到 · ' + formatTime(departureMin) + ' 走（停留 ' + station.stayMin + ' 分钟）';
+    body.append(name, document.createElement('br'), times);
+
+    const warning = anchorWarning(station, arrivalMin);
+    if (warning) {
+      const warn = document.createElement('span');
+      warn.className = 'tl-warn';
+      warn.textContent = warning;
+      body.append(document.createElement('br'), warn);
+    }
+    if (station.spot) {
+      const spot = document.createElement('span');
+      spot.className = 'tl-meta';
+      spot.textContent = station.spot;
+      body.append(document.createElement('br'), spot);
+    }
+    if (station.story) {
+      const story = document.createElement('span');
+      story.className = 'tl-meta';
+      story.textContent = station.story;
+      body.append(document.createElement('br'), story);
+    }
+    card.append(num, body);
+    card.addEventListener('click', () => {
+      expandedIndex = index;
+      switchTab('stations');
+      const target = stationList.children[index];
+      if (target) target.scrollIntoView({ block: 'start' });
+    });
+    timeline.append(card);
+
+    const transition = buildTransition(rows[index + 1]?.station);
+    if (transition) {
+      const rowEl = document.createElement('p');
+      rowEl.className = 'tl-transit';
+      rowEl.textContent = transition;
+      timeline.append(rowEl);
+    }
+  });
+}
+
+// ===== 站点页（编辑） =====
+function renderStationFields(station, index, summaryNameEl) {
+  const fields = document.createElement('div');
+  fields.className = 'fields';
+  const origin = index === 0 ? '出发点' : '上一站';
+  for (const field of stationFields) {
+    const label = document.createElement('label');
+    label.textContent = field.label + (field.name === 'transitMin' || field.name === 'transitNote'
+      ? '（' + origin + '到本站）' : '');
+    const input = document.createElement(field.type === 'textarea' ? 'textarea' : 'input');
+    input.name = field.name;
+    if (field.type === 'textarea') input.rows = field.name === 'story' ? 3 : 2;
+    else input.type = field.type;
+    if (minuteFields.includes(field.name)) input.inputMode = 'numeric';
+    input.value = station[field.name];
+    input.addEventListener('input', () => {
+      station[field.name] = input.value;
+      saveDraft();
+      if (field.name === 'name' && summaryNameEl) {
+        summaryNameEl.textContent = input.value || '（未命名）';
+      }
+    });
+    label.append(input);
+    fields.append(label);
+  }
+  return fields;
+}
+
+function renderLocationTools(station, index) {
+  const tools = document.createElement('div');
+  tools.className = 'location-tools';
+
+  const coordRow = document.createElement('div');
+  coordRow.className = 'loc-row';
+  const latInput = document.createElement('input');
+  latInput.name = 'lat';
+  latInput.placeholder = '纬度 lat';
+  latInput.inputMode = 'decimal';
+  latInput.value = station.lat ?? '';
+  const lonInput = document.createElement('input');
+  lonInput.name = 'lon';
+  lonInput.placeholder = '经度 lon';
+  lonInput.inputMode = 'decimal';
+  lonInput.value = station.lon ?? '';
+  const sourceText = document.createElement('span');
+  sourceText.className = 'location-source';
+  function refreshSourceText() {
+    const current = stationCoords(station);
+    const label = locationSourceLabels[station.locationSource] || '无位置';
+    sourceText.textContent = '位置来源：' + label + (current ? '（' + current.lat + ', ' + current.lon + '）' : '');
+  }
+  for (const [input, key] of [[latInput, 'lat'], [lonInput, 'lon']]) {
+    input.addEventListener('input', () => {
+      station[key] = input.value;
+      if (stationCoords(station)) station.locationSource = 'manual';
+      saveDraft();
+      refreshSourceText();
+    });
+  }
+  refreshSourceText();
+  coordRow.append(latInput, lonInput, sourceText);
+
+  const searchRow = document.createElement('div');
+  searchRow.className = 'loc-row';
+  const searchInput = document.createElement('input');
+  searchInput.placeholder = '搜地名，如 凌波门';
+  const datalistId = 'places-' + station.id;
+  searchInput.setAttribute('list', datalistId);
+  const datalist = document.createElement('datalist');
+  datalist.id = datalistId;
+  for (const place of GAZETTEER) {
+    const option = document.createElement('option');
+    option.value = place.name;
+    datalist.append(option);
+  }
+  const pickButton = document.createElement('button');
+  pickButton.type = 'button';
+  pickButton.textContent = '选点';
+  pickButton.addEventListener('click', () => {
+    const place = GAZETTEER.find(item => item.name === searchInput.value.trim()) ||
+      searchPlaces(searchInput.value)[0];
+    if (place) setStationLocation(station, place.lat, place.lon, 'manual');
+    else showActionMessage('没找到这个地名，换个关键词试试。', true);
+  });
+  searchRow.append(searchInput, datalist, pickButton);
+
+  const actionRow = document.createElement('div');
+  actionRow.className = 'loc-row';
+  const pinButton = document.createElement('button');
+  pinButton.type = 'button';
+  pinButton.textContent = pinOpenIndex === index ? '收起钉点地图' : '地图钉点';
+  pinButton.addEventListener('click', () => {
+    pinOpenIndex = pinOpenIndex === index ? -1 : index;
+    renderStations();
+  });
+  const inheritButton = document.createElement('button');
+  inheritButton.type = 'button';
+  inheritButton.textContent = '继承相邻站';
+  inheritButton.addEventListener('click', () => {
+    let found = null;
+    for (let i = index - 1; i >= 0 && !found; i -= 1) found = stationCoords(draft.stations[i]);
+    for (let i = index + 1; i < draft.stations.length && !found; i += 1) found = stationCoords(draft.stations[i]);
+    if (found) setStationLocation(station, found.lat, found.lon, 'inherited');
+    else showActionMessage('相邻站也没有位置，先给某一站填坐标。', true);
+  });
+  const clearButton = document.createElement('button');
+  clearButton.type = 'button';
+  clearButton.textContent = '清除位置';
+  clearButton.addEventListener('click', () => setStationLocation(station, null, null, 'none'));
+  actionRow.append(pinButton, inheritButton, clearButton);
+  tools.append(coordRow, searchRow, actionRow);
+
+  if (pinOpenIndex === index) {
+    const pinMap = svgElement('svg', { viewBox: '0 0 320 200', class: 'pin-map', role: 'img', 'aria-label': '点按地图钉位置' });
+    const bounds = pinMapBounds();
+    const toXY = (lat, lon) => [
+      16 + (lon - bounds.minLon) / (bounds.maxLon - bounds.minLon) * 288,
+      184 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat) * 168,
+    ];
+    draft.stations.forEach((other, otherIndex) => {
+      const point = stationCoords(other);
+      if (!point) return;
+      const [x, y] = toXY(point.lat, point.lon);
+      pinMap.append(svgElement('circle', {
+        cx: x, cy: y, r: otherIndex === index ? 8 : 5,
+        fill: otherIndex === index ? '#f0a832' : '#4cc2ff',
+      }));
+    });
+    pinMap.addEventListener('click', event => {
+      const rect = pinMap.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width * 320;
+      const y = (event.clientY - rect.top) / rect.height * 200;
+      const lon = bounds.minLon + (x - 16) / 288 * (bounds.maxLon - bounds.minLon);
+      const lat = bounds.minLat + (184 - y) / 168 * (bounds.maxLat - bounds.minLat);
+      setStationLocation(station, lat, lon, 'manual');
+    });
+    const pinHint = document.createElement('p');
+    pinHint.className = 'hint';
+    pinHint.textContent = '点按地图任意位置即把本站钉到那里（示意地图，非真实底图）。';
+    tools.append(pinMap, pinHint);
+  }
+  return tools;
+}
+
+function renderStations() {
+  const cards = draft.stations.map((station, index) => {
+    const card = document.createElement('section');
+    card.className = 'card station-card';
+    card.dataset.stationId = station.id;
+
+    const summary = document.createElement('button');
+    summary.type = 'button';
+    summary.className = 'station-summary';
+    const num = document.createElement('span');
+    num.className = 'tl-num';
+    num.textContent = String(index + 1);
+    const sumName = document.createElement('span');
+    sumName.className = 'sum-name';
+    sumName.textContent = station.name || '（未命名）';
+    const sumMeta = document.createElement('span');
+    sumMeta.className = 'sum-meta';
+    sumMeta.textContent = (locationSourceLabels[station.locationSource] || '无位置') +
+      (expandedIndex === index ? ' ▾' : ' ▸');
+    summary.append(num, sumName, sumMeta);
+    summary.addEventListener('click', () => {
+      expandedIndex = expandedIndex === index ? -1 : index;
+      if (expandedIndex !== index) pinOpenIndex = -1;
+      renderStations();
+    });
+    card.append(summary);
+
+    if (expandedIndex === index) {
+      const editor = document.createElement('div');
+      editor.className = 'station-editor';
+      editor.append(renderStationFields(station, index, sumName), renderLocationTools(station, index));
+
+      const actions = document.createElement('div');
+      actions.className = 'station-actions';
+      for (const [action, label, disabled] of [
+        ['up', '↑ 上移', index === 0],
+        ['down', '↓ 下移', index === draft.stations.length - 1],
+        ['delete', '删除此站', false],
+      ]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.disabled = disabled;
+        button.dataset.action = action;
+        button.classList.toggle('delete', action === 'delete');
+        button.addEventListener('click', () => {
+          if (button.disabled) return;
+          if (action === 'delete') {
+            draft.stations.splice(index, 1);
+            expandedIndex = -1;
+            pinOpenIndex = -1;
+          } else {
+            const target = index + (action === 'up' ? -1 : 1);
+            [draft.stations[index], draft.stations[target]] = [draft.stations[target], draft.stations[index]];
+            expandedIndex = target;
+          }
+          saveDraft();
+          renderStations();
+        });
+        actions.append(button);
+      }
+      editor.append(actions);
+      card.append(editor);
+    }
+    return card;
+  });
+  stationList.replaceChildren(...cards);
+  document.getElementById('empty-stations').hidden = cards.length > 0;
+}
+
+function renderDraft() {
+  for (const name of routeFields) document.getElementById(name).value = draft[name];
+  renderStations();
+}
+
+let draft = loadDraft();
+renderDraft();
+
+for (const name of routeFields) {
+  const input = document.getElementById(name);
+  input.addEventListener('input', () => {
+    draft[name] = input.value;
+    saveDraft();
+  });
+}
+
+document.getElementById('add-station').addEventListener('click', () => {
+  const ids = new Set(draft.stations.map(station => station.id));
+  let number = draft.stations.length + 1;
+  while (ids.has('station-' + number)) number += 1;
+  const station = { id: 'station-' + number, lat: '', lon: '', locationSource: 'none' };
+  for (const { name } of stationFields) station[name] = '';
+  draft.stations.push(station);
+  expandedIndex = draft.stations.length - 1;
+  saveDraft();
+  renderStations();
+  const nameInput = stationList.lastElementChild?.querySelector('[name="name"]');
+  if (nameInput) nameInput.focus();
+});
+
+// ===== 导入 =====
+function applyImport(text) {
+  const imported = importRouteJson(text);
+  draft = routeToDraft(imported);
+  expandedIndex = -1;
+  pinOpenIndex = -1;
+  renderDraft();
+  saveDraft();
+  showImportResult('已导入路线，共 ' + draft.stations.length + ' 站。去「路线」看看。');
+}
+
+document.getElementById('import-paste').addEventListener('click', () => {
+  importVersion += 1;
+  try {
+    applyImport(document.getElementById('import-json').value);
+  } catch (error) {
+    showImportResult(error.message, true);
+  }
+});
+
+const importFile = document.getElementById('import-file');
+importFile.addEventListener('change', async () => {
+  const file = importFile.files[0];
+  if (!file) return;
+  const version = ++importVersion;
+  importFile.value = '';
+  try {
+    const text = await file.text();
+    if (version === importVersion) applyImport(text);
+  } catch (error) {
+    if (version === importVersion) showImportResult(error.message, true);
+  }
+});
+
+const importPhotos = document.getElementById('import-photos');
+const mergePhotos = document.getElementById('merge-photos');
+importPhotos.addEventListener('change', async () => {
+  const files = [...importPhotos.files];
+  importPhotos.value = '';
+  if (!files.length) return;
+  const merge = mergePhotos.checked;
+  const version = ++importVersion;
+  try {
+    showImportResult('正在读取 ' + files.length + ' 张照片…');
+    const photos = [];
+    for (const file of files) {
+      photos.push({ name: file.name, ...parsePhotoExif(await file.arrayBuffer(), file.name) });
+    }
+    if (version !== importVersion) return;
+    const coverage = exifCoverage(photos);
+    const stations = clusterPhotos(photos);
+    if (!stations.length) throw new Error('没有可用的照片。');
+    const firstTimed = photos.filter(photo => photo.datetime)
+      .sort((a, b) => (a.datetime < b.datetime ? -1 : 1))[0];
+    const incoming = stations.map(station => ({
+      ...station,
+      transitMin: String(station.transitMin),
+      stayMin: String(station.stayMin),
+      lat: station.lat === undefined ? '' : String(station.lat),
+      lon: station.lon === undefined ? '' : String(station.lon),
+      locationSource: station.locationSource || 'none',
+    }));
+    draft = {
+      ...draft,
+      depart: firstTimed && !(merge && draft.stations.length) ? firstTimed.datetime.slice(11, 16) : draft.depart,
+      stations: merge ? mergeStations(draft.stations, incoming) : incoming,
+    };
+    expandedIndex = -1;
+    pinOpenIndex = -1;
+    renderDraft();
+    saveDraft();
+    const result = merge ? '已合并导入，追加 ' : '已生成 ';
+    showImportResult('共 ' + coverage.total + ' 张，' + coverage.withGps + ' 张带定位，' +
+      coverage.withTime + ' 张带拍摄时间；' + result + stations.length + ' 站。' +
+      '无定位的站可在「站点」里补位置。');
+    switchTab('route');
+  } catch (error) {
+    if (version === importVersion) showImportResult(error.message, true);
+  }
+});
+
+// ===== 导出 =====
+document.getElementById('export-json').addEventListener('click', () => {
+  try {
+    const content = JSON.stringify(draftToRoute(draft), null, 2);
+    downloadFile('route.json', content, 'application/json;charset=utf-8');
+    document.getElementById('export-output').value = content;
+    showActionMessage('已导出 JSON。');
+  } catch (error) {
+    showActionMessage(error.message, true);
+  }
+});
+
+document.getElementById('copy-json').addEventListener('click', async () => {
+  try {
+    const content = JSON.stringify(draftToRoute(draft), null, 2);
+    document.getElementById('export-output').value = content;
+    await navigator.clipboard.writeText(content);
+    showActionMessage('JSON 已复制到剪贴板。');
+  } catch (error) {
+    showActionMessage('复制失败（' + error.message + '），可长按下方文本框手动复制。', true);
+  }
+});
+
+function buildRoutePageFile() {
+  const route = draftToRoute(draft);
+  const pageId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  const html = generateRouteHtml(route, pageId);
+  return { route, html, filename: routeFilename(route.title) };
+}
+
+document.getElementById('generate-route').addEventListener('click', () => {
+  try {
+    const { html, filename } = buildRoutePageFile();
+    downloadFile(filename, html, 'text/html;charset=utf-8');
+    showActionMessage('已生成路线页：' + filename);
+  } catch (error) {
+    showActionMessage(error.message, true);
+  }
+});
+
+const shareButton = document.getElementById('share-route');
+if (navigator.canShare) {
+  const probe = new File(['x'], 'probe.html', { type: 'text/html' });
+  if (navigator.canShare({ files: [probe] })) shareButton.hidden = false;
+}
+shareButton.addEventListener('click', async () => {
+  try {
+    const { route, html, filename } = buildRoutePageFile();
+    const file = new File([html], filename, { type: 'text/html' });
+    await navigator.share({ files: [file], title: route.title });
+    showActionMessage('已调起系统分享。');
+  } catch (error) {
+    if (error.name !== 'AbortError') showActionMessage(error.message, true);
+  }
+});
+
+</script>
+<script id="pwa-register">
+// PWA：仅在 http(s) 下注册 Service Worker（file:// 直接打开不受影响）
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
